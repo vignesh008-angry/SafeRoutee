@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>SafeRoute - Navigation</title>
+
+    <link rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+    <link rel="stylesheet" href="map.css">
+</head>
+
+<body>
+
+    <header>
+        <h2>🛡️ SafeRoute Navigation</h2>
+        <a href="index.html">← Back</a>
+    </header>
+
+    <!-- Route Information -->
+
+    <section class="info-panel">
+
+        <div>
+            <span>📍 Starting Location</span>
+            <strong id="startName">Loading...</strong>
+        </div>
+
+        <div>
+            <span>🏁 Destination</span>
+            <strong id="destinationName">Loading...</strong>
+        </div>
+
+        <div>
+            <span>🚘 Travel Mode</span>
+            <strong id="travelMode">Loading...</strong>
+        </div>
+
+        <div>
+            <span>📏 Distance</span>
+            <strong id="distance">--</strong>
+        </div>
+
+        <div>
+            <span>⏱️ Travel Time</span>
+            <strong id="duration">--</strong>
+        </div>
+
+    </section>
+
+    <!-- Weather Information -->
+
+    <section class="weather-panel">
+
+        <h3>🌦️ Weather Information</h3>
+
+        <div class="weather-details">
+
+            <div>
+                <span>🌡️ Temperature</span>
+                <strong id="temperature">-- °C</strong>
+            </div>
+
+            <div>
+                <span>☁️ Condition</span>
+                <strong id="condition">Loading...</strong>
+            </div>
+
+            <div>
+                <span>🌧️ Rain</span>
+                <strong id="rain">-- mm</strong>
+            </div>
+
+            <div>
+                <span>💨 Wind Speed</span>
+                <strong id="wind">-- km/h</strong>
+            </div>
+
+        </div>
+
+        <p id="weatherLocation">
+            Weather at destination
+        </p>
+
+    </section>
+
+    <!-- Voice Navigation -->
+
+    <section class="voice-panel">
+
+        <h3>🔊 Voice Navigation</h3>
+
+        <select id="voiceLanguage">
+            <option value="ta-IN">Tamil Voice</option>
+            <option value="en-US">English Voice</option>
+        </select>
+
+        <button type="button" onclick="startVoice()">
+            ▶ Start Voice
+        </button>
+
+        <button type="button" onclick="stopVoice()">
+            🔇 Stop Voice
+        </button>
+
+        <p id="voiceStatus">
+            Voice navigation is ready.
+        </p>
+
+    </section>
+
+    <!-- GPS Tracking -->
+
+    <section class="gps-controls">
+
+        <h3>📍 Live GPS Tracking</h3>
+
+        <button type="button" onclick="trackMyLocation()">
+            📍 My Current Location
+        </button>
+
+        <button type="button" onclick="stopTracking()">
+            ⏹ Stop Tracking
+        </button>
+
+        <p id="gpsStatus">
+            GPS not started
+        </p>
+
+    </section>
+    <!-- SIMULATED JOURNEY -->
+
+<section class="gps-controls">
+    <h3>🚗 Journey Simulation</h3>
+
+    <button type="button" onclick="startJourney()">
+        ▶ Start Journey
+    </button>
+
+    <button type="button" onclick="pauseJourney()">
+        ⏸ Pause Journey
+    </button>
+
+    <p id="journeyStatus">Ready to start your journey.</p>
+</section>
+
+    <!-- Map -->
+
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script src="map.js"></script>
+
+</body>
+</html>

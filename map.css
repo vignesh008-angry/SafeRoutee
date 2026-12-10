@@ -1,0 +1,205 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: #eef4f8;
+    color: #1e293b;
+}
+
+/* Header */
+
+header {
+    background: linear-gradient(135deg, #064e3b, #059669);
+    color: white;
+    padding: 16px 22px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+header h2 {
+    font-size: 22px;
+}
+
+header a {
+    color: white;
+    text-decoration: none;
+    background: rgba(255,255,255,0.15);
+    padding: 9px 15px;
+    border-radius: 7px;
+}
+
+/* Route Information */
+
+.info-panel {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 12px;
+    padding: 15px;
+    background: white;
+}
+
+.info-panel div {
+    background: #ecfdf5;
+    padding: 12px;
+    border-radius: 9px;
+    min-width: 0;
+}
+
+.info-panel span {
+    display: block;
+    color: #64748b;
+    font-size: 12px;
+    margin-bottom: 7px;
+}
+
+.info-panel strong {
+    display: block;
+    color: #047857;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+/* Weather */
+
+.weather-panel,
+.voice-panel,
+.gps-controls {
+    background: white;
+    margin: 12px;
+    padding: 18px;
+    border-radius: 12px;
+    box-shadow: 0 3px 12px rgba(0,0,0,0.08);
+}
+
+.weather-panel h3,
+.voice-panel h3,
+.gps-controls h3 {
+    color: #047857;
+    margin-bottom: 14px;
+}
+
+.weather-details {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+}
+
+.weather-details div {
+    background: #ecfdf5;
+    padding: 12px;
+    border-radius: 9px;
+}
+
+.weather-details span {
+    display: block;
+    color: #64748b;
+    font-size: 12px;
+    margin-bottom: 8px;
+}
+
+.weather-details strong {
+    color: #047857;
+    font-size: 15px;
+}
+
+#weatherLocation {
+    margin-top: 12px;
+    color: #64748b;
+    font-size: 13px;
+}
+
+/* Voice Navigation */
+
+.voice-panel select {
+    width: 100%;
+    padding: 12px;
+    margin-bottom: 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 15px;
+}
+
+.voice-panel button,
+.gps-controls button {
+    width: 100%;
+    padding: 13px;
+    margin: 6px 0;
+    border: none;
+    border-radius: 8px;
+    background: #059669;
+    color: white;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.voice-panel button:last-of-type,
+.gps-controls button:last-of-type {
+    background: #475569;
+}
+
+#voiceStatus,
+#gpsStatus {
+    margin-top: 10px;
+    color: #64748b;
+    font-size: 14px;
+}
+
+/* Map */
+
+#map {
+    width: 100%;
+    height: 75vh;
+    min-height: 450px;
+    border-top: 3px solid #059669;
+    z-index: 1;
+}
+
+/* Mobile Responsive */
+
+@media (max-width: 700px) {
+
+    header h2 {
+        font-size: 17px;
+    }
+
+    .info-panel {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+        padding: 10px;
+    }
+
+    .weather-details {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    #map {
+        height: 65vh;
+        min-height: 350px;
+    }
+
+}
+/* Journey Simulation */
+
+#journeyStatus {
+    margin-top: 12px;
+    padding: 12px;
+    background: #ecfdf5;
+    color: #047857;
+    border-radius: 8px;
+    font-weight: 600;
+    text-align: center;
+}
+
+.gps-controls button {
+    transition: 0.3s ease;
+}
+
+.gps-controls button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 12px rgba(0, 0, 0, 0.15);
+}

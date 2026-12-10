@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SafeRoute - Smart Travel</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+    <h1>🛡️ SafeRoute</h1>
+    <p>Smart Safe Travel Recommendation System</p>
+</header>
+
+<main class="container">
+
+    <h2>Plan Your Journey</h2>
+    <p class="subtitle">Find your route and travel with confidence.</p>
+
+    <form id="routeForm">
+
+        <label for="start">Starting Location</label>
+        <input
+            type="text"
+            id="start"
+            placeholder="Enter starting location"
+            required
+        >
+
+        <label for="destination">Destination</label>
+        <input
+            type="text"
+            id="destination"
+            placeholder="Enter destination"
+            required
+        >
+
+        <label for="mode">Choose Travel Mode</label>
+
+        <select id="mode" required>
+            <option value="car">🚗 Car</option>
+            <option value="bike">🏍️ Bike</option>
+            <option value="walk">🚶 Walking</option>
+        </select>
+
+        <button type="submit">Find Safe Route →</button>
+
+    </form>
+
+</main>
+
+<script>
+document.getElementById("routeForm").addEventListener("submit", function(event) {
+    event.preventDefault();
+
+    const start = document.getElementById("start").value.trim();
+    const destination = document.getElementById("destination").value.trim();
+    const mode = document.getElementById("mode").value;
+
+    if (start.toLowerCase() === destination.toLowerCase()) {
+        alert("Starting location and destination must be different!");
+        return;
+    }
+
+    const url = "map.html?start=" + encodeURIComponent(start)
+        + "&destination=" + encodeURIComponent(destination)
+        + "&mode=" + encodeURIComponent(mode);
+
+    window.location.href = url;
+});
+</script>
+
+</body>
+</html>
