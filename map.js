@@ -22,6 +22,7 @@ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
 // 3. GLOBAL VARIABLES
 let startMarker = null;
 let destinationMarker = null;
+
 let originalRouteLine = null;
 let liveRouteLine = null;
 
@@ -36,6 +37,7 @@ let routeUpdateRunning = false;
 
 let routeCoordinates = [];
 let routeSteps = [];
+
 let destinationCoords = null;
 
 let journeyTimer = null;
@@ -48,7 +50,10 @@ let gpsFirstFix = false;
 // 4. HTML HELPER
 function setText(id, value) {
     const element = document.getElementById(id);
-    if (element) element.textContent = value;
+
+    if (element) {
+        element.textContent = value;
+    }
 }
 
 // 5. TRAVEL PROFILE
@@ -138,6 +143,7 @@ function createInstructions(route) {
     return route.legs.flatMap(leg =>
         (leg.steps || []).map(step => {
             const maneuver = step.maneuver || {};
+
             const type = maneuver.type || "continue";
             const modifier = maneuver.modifier || "";
 
@@ -204,8 +210,15 @@ async function showRoute() {
             padding: [40, 40]
         });
 
-        setText("distance", (route.distance / 1000).toFixed(2) + " km");
-        setText("duration", Math.round(route.duration / 60) + " minutes");
+        setText(
+            "distance",
+            (route.distance / 1000).toFixed(2) + " km"
+        );
+
+        setText(
+            "duration",
+            Math.round(route.duration / 60) + " minutes"
+        );
 
         journeyPoints = routeCoordinates;
         journeyIndex = 0;
@@ -255,7 +268,7 @@ function trackMyLocation() {
 
             lastGPSPosition = currentPosition;
 
-            // CREATE OR MOVE BLUE GPS DOT
+            // CREATE BLUE GPS MARKER
             if (!gpsMarker) {
                 gpsMarker = L.circleMarker(currentPosition, {
                     radius: 10,
@@ -268,7 +281,7 @@ function trackMyLocation() {
                 gpsMarker.bindPopup("Your Live GPS Location");
 
             } else {
-                // IMPORTANT: UPDATE BLUE DOT EVERY GPS FIX
+                // MOVE EXISTING BLUE MARKER
                 gpsMarker.setLatLng(currentPosition);
                 gpsMarker.redraw();
             }
@@ -288,27 +301,11 @@ function trackMyLocation() {
                 accuracyCircle.setRadius(accuracy);
             }
 
-            // FIRST GPS FIX: MOVE MAP TO CURRENT LOCATION
+            // FIRST GPS FIX ONLY
+            // DO NOT AUTO-FOLLOW THE BLUE MARKER
             if (!gpsFirstFix) {
                 map.setView(currentPosition, 18);
                 gpsFirstFix = true;
-
-            } else {
-                /*
-                  IMPORTANT:
-                  Allow the blue dot to move on the map.
-                  Only move the map when the dot approaches
-                  the edge of the visible map.
-                */
-
-                const safeBounds = map.getBounds().pad(-0.15);
-
-                if (!safeBounds.contains(currentPosition)) {
-                    map.panTo(currentPosition, {
-                        animate: true,
-                        duration: 0.5
-                    });
-                }
             }
 
             // DISPLAY LIVE COORDINATES
@@ -319,7 +316,7 @@ function trackMyLocation() {
                 " | Accuracy: " + Math.round(accuracy) + " m"
             );
 
-            // UPDATE ROUTE WHEN USER MOVES
+            // CHECK MOVEMENT FOR ROUTE UPDATE
             checkRouteUpdate(currentPosition);
         },
 
@@ -335,8 +332,10 @@ function trackMyLocation() {
             }
 
             setText("gpsStatus", message);
+
             console.error("GPS error:", error);
 
+            // Do not clear watch automatically for a timeout.
             if (error.code === 1 || error.code === 2) {
                 stopTracking();
             }
@@ -362,9 +361,15 @@ function checkRouteUpdate(currentPosition) {
     const now = Date.now();
 
     if (lastRoutePosition) {
-        const moved = calculateDistance(lastRoutePosition, current);
+        const moved = calculateDistance(
+            lastRoutePosition,
+            current
+        );
 
+        // Wait until user moves 80 metres
         if (moved < 0.08) return;
+
+        // At least 15 seconds between route requests
         if (now - lastRouteUpdate < 15000) return;
     }
 
@@ -402,6 +407,11 @@ async function updateLiveRoute(currentCoords) {
             dashArray: "8, 8"
         }).addTo(map);
 
+        setText(
+            "gpsStatus",
+            "GPS ACTIVE | Live route updated."
+        );
+
     } catch (error) {
         console.error("Live route error:", error);
 
@@ -433,6 +443,7 @@ function startJourney() {
         journeyIndex = 0;
     }
 
+    // ORANGE SIMULATION MARKER
     if (!vehicleMarker) {
         vehicleMarker = L.circleMarker(
             journeyPoints[journeyIndex],
