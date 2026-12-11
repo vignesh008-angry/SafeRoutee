@@ -1,79 +1,73 @@
-// ==========================================
-// SAFEROUTE - SMART SAFE TRAVEL SYSTEM
-// Complete map.js
-// ==========================================
+/* ==========================================
+   SAFEROUTE - SMART SAFE TRAVEL
+   GPS + LIVE ROUTE + WEATHER + VOICE
+   + JOURNEY SIMULATION
+========================================== */
 
-// MAP VARIABLES
-let map;
-let originalRouteLine = null;
-let liveRouteLine = null;
-
-let startMarker = null;
-let destinationMarker = null;
-
-let gpsMarker = null;
-let accuracyCircle = null;
-
-let routeSteps = [];
-let routePoints = [];
-
-let journeyTimer = null;
-let journeyPoints = [];
-let journeyIndex = 0;
-let vehicleMarker = null;
-
-let watchId = null;
-let lastRouteLocation = null;
-
-let currentDestination = null;
-let currentMode = "car";
-
-
-// ==========================================
-// GET URL PARAMETERS
-// ==========================================
-
+// 1. URL PARAMETERS
 const params = new URLSearchParams(window.location.search);
 
-const startLocation = params.get("start");
-const destinationLocation = params.get("destination");
-const travelMode = params.get("mode") || "car";
+const startLocation = params.get("start") || "Madurai";
+const destination = params.get("destination") || "Chennai";
+const travelMode = params.get("mode") || "Car";
 
-
-// ==========================================
-// INITIALIZE MAP
-// ==========================================
-
-map = L.map("map").setView([9.9252, 78.1198], 13);
+// 2. MAP INITIALIZATION
+const map = L.map("map").setView([9.9252, 78.1198], 13);
 
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
     attribution: "&copy; OpenStreetMap contributors",
     maxZoom: 19
 }).addTo(map);
 
+// 3. GLOBAL VARIABLES
+let startMarker = null;
+let destinationMarker = null;
 
-// ==========================================
-// TRAVEL MODE
-// ==========================================
+let originalRouteLine = null;
+let liveRouteLine = null;
 
-function getProfile(mode) {
-    const value = mode.toLowerCase();
+let gpsMarker = null;
+let accuracyCircle = null;
+let watchId = null;
 
-    if (value.includes("bike")) return "bike";
-    if (value.includes("walk")) return "foot";
+let lastGPSPosition = null;
+let lastRoutePosition = null;
+let lastRouteUpdate = 0;
+let routeUpdateRunning = false;
+
+let routeCoordinates = [];
+let routeSteps = [];
+
+let destinationCoords = null;
+
+let journeyTimer = null;
+let journeyPoints = [];
+let journeyIndex = 0;
+let vehicleMarker = null;
+
+let gpsFirstFix = false;
+
+// 4. HTML HELPER
+function setText(id, value) {
+    const element = document.getElementById(id);
+
+    if (element) {
+        element.textContent = value;
+    }
+}
+
+// 5. TRAVEL PROFILE
+function getTravelProfile() {
+    const mode = travelMode.toLowerCase();
+
+    if (mode.includes("bike")) return "bike";
+    if (mode.includes("walk")) return "foot";
 
     return "car";
 }
 
-currentMode = getProfile(travelMode);
-
-
-// ==========================================
-// GEOCODING
-// ==========================================
-
+// 6. LOCATION SEARCH
 async function getLocation(place) {
-
     const url =
         "https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" +
         encodeURIComponent(place);
@@ -92,405 +86,313 @@ async function getLocation(place) {
 
     return {
         lat: Number(data[0].lat),
-        lon: Number(data[0].lon),
-        name: data[0].display_name
+        lng: Number(data[0].lon)
     };
 }
 
-
-// ==========================================
-// DISTANCE CALCULATION
-// ==========================================
-
-function calculateDistance(lat1, lon1, lat2, lon2) {
-
+// 7. DISTANCE CALCULATION
+function calculateDistance(a, b) {
     const R = 6371;
 
-    const dLat = (lat2 - lat1) * Math.PI / 180;
-    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const dLat = (b.lat - a.lat) * Math.PI / 180;
+    const dLon = (b.lng - a.lng) * Math.PI / 180;
 
-    const a =
-        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-        Math.cos(lat1 * Math.PI / 180) *
-        Math.cos(lat2 * Math.PI / 180) *
-        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const lat1 = a.lat * Math.PI / 180;
+    const lat2 = b.lat * Math.PI / 180;
 
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    const x =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(lat1) *
+        Math.cos(lat2) *
+        Math.sin(dLon / 2) ** 2;
 
-    return R * c;
+    return R * 2 * Math.atan2(
+        Math.sqrt(x),
+        Math.sqrt(1 - x)
+    );
 }
 
-
-// ==========================================
-// ROUTE CALCULATION
-// ==========================================
-
+// 8. ROUTE CALCULATION
 async function calculateRoute(from, to) {
-
-    const profile = currentMode;
+    const profile = getTravelProfile();
 
     const url =
         `https://routing.openstreetmap.de/routed-${profile}/route/v1/driving/` +
-        `${from.lon},${from.lat};${to.lon},${to.lat}` +
+        `${from.lng},${from.lat};${to.lng},${to.lat}` +
         "?overview=full&geometries=geojson&steps=true";
 
     const response = await fetch(url);
 
     if (!response.ok) {
-        throw new Error("Route service unavailable.");
+        throw new Error("Routing service unavailable.");
     }
 
     const data = await response.json();
 
-    if (!data.routes || !data.routes.length) {
-        throw new Error("No route found.");
+    if (data.code !== "Ok" || !data.routes?.length) {
+        throw new Error("Route not available.");
     }
 
     return data.routes[0];
 }
 
+// 9. ROUTE INSTRUCTIONS
+function createInstructions(route) {
+    if (!route.legs) return [];
 
-// ==========================================
-// DISPLAY ROUTE
-// ==========================================
+    return route.legs.flatMap(leg =>
+        (leg.steps || []).map(step => {
+            const maneuver = step.maneuver || {};
 
+            const type = maneuver.type || "continue";
+            const modifier = maneuver.modifier || "";
+
+            let instruction = type.replaceAll("_", " ");
+
+            if (modifier) {
+                instruction += " " + modifier;
+            }
+
+            if (step.name) {
+                instruction += " onto " + step.name;
+            }
+
+            if (type === "arrive") {
+                instruction = "You have arrived at your destination.";
+            }
+
+            return instruction;
+        })
+    );
+}
+
+// 10. SHOW MAIN ROUTE
 async function showRoute() {
-
     try {
-
-        if (!startLocation || !destinationLocation) {
-            alert("Starting location and destination are required.");
-            return;
-        }
-
-        document.getElementById("journeyStatus").textContent =
-            "Finding your route...";
+        setText("startName", startLocation);
+        setText("destinationName", destination);
+        setText("travelMode", travelMode);
+        setText("journeyStatus", "Finding your route...");
 
         const start = await getLocation(startLocation);
-        const destination = await getLocation(destinationLocation);
+        const end = await getLocation(destination);
 
-        currentDestination = destination;
+        destinationCoords = end;
 
-        const route = await calculateRoute(start, destination);
+        const route = await calculateRoute(start, end);
 
-        const coordinates = route.geometry.coordinates.map(point => [
+        routeCoordinates = route.geometry.coordinates.map(point => [
             point[1],
             point[0]
         ]);
 
-        routePoints = coordinates;
+        routeSteps = createInstructions(route);
 
-        // Remove old route markers and lines
-        if (originalRouteLine) map.removeLayer(originalRouteLine);
-        if (liveRouteLine) map.removeLayer(liveRouteLine);
         if (startMarker) map.removeLayer(startMarker);
         if (destinationMarker) map.removeLayer(destinationMarker);
+        if (originalRouteLine) map.removeLayer(originalRouteLine);
 
-        // Draw original route
-        originalRouteLine = L.polyline(coordinates, {
+        startMarker = L.marker([start.lat, start.lng])
+            .addTo(map)
+            .bindPopup("Starting Location");
+
+        destinationMarker = L.marker([end.lat, end.lng])
+            .addTo(map)
+            .bindPopup("Destination");
+
+        originalRouteLine = L.polyline(routeCoordinates, {
             color: "#2563eb",
             weight: 6,
-            opacity: 0.85
+            opacity: 0.9
         }).addTo(map);
-
-        // Start marker
-        startMarker = L.marker([start.lat, start.lon])
-            .addTo(map)
-            .bindPopup("📍 Starting Location");
-
-        // Destination marker
-        destinationMarker = L.marker([destination.lat, destination.lon])
-            .addTo(map)
-            .bindPopup("🏁 Destination");
 
         map.fitBounds(originalRouteLine.getBounds(), {
             padding: [40, 40]
         });
 
-        // Route information
-        const distanceKm = (route.distance / 1000).toFixed(2);
-        const durationMin = Math.round(route.duration / 60);
+        setText(
+            "distance",
+            (route.distance / 1000).toFixed(2) + " km"
+        );
 
-        document.getElementById("startName").textContent = startLocation;
-        document.getElementById("destinationName").textContent =
-            destinationLocation;
+        setText(
+            "duration",
+            Math.round(route.duration / 60) + " minutes"
+        );
 
-        document.getElementById("travelMode").textContent = travelMode;
+        journeyPoints = routeCoordinates;
+        journeyIndex = 0;
 
-        document.getElementById("distance").textContent =
-            distanceKm + " km";
+        setText("journeyStatus", "Route ready! Start your journey.");
 
-        document.getElementById("duration").textContent =
-            durationMin + " minutes";
-
-        // Voice instruction steps
-        routeSteps = [];
-
-        if (route.legs && route.legs[0]) {
-            routeSteps = route.legs[0].steps.map(step => {
-                return step.maneuver.instruction ||
-                    step.name ||
-                    "Continue on the route";
-            });
-        }
-
-        // Reset simulation when a new route is loaded
-        resetJourneyState();
-
-        document.getElementById("journeyStatus").textContent =
-            "Route ready! Start your journey.";
-
-        // Weather
-        getWeather(destination);
+        getWeather(end);
 
     } catch (error) {
+        console.error("Route error:", error);
 
-        console.error(error);
-
-        document.getElementById("journeyStatus").textContent =
-            "Unable to load route.";
-
-        alert(error.message || "Something went wrong while finding the route.");
+        setText("journeyStatus", error.message);
     }
 }
 
-
-// ==========================================
-// WEATHER INFORMATION
-// ==========================================
-
-async function getWeather(coords) {
-
-    try {
-
-        const url =
-            `https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}` +
-            `&longitude=${coords.lon}` +
-            "&current=temperature_2m,relative_humidity_2m,precipitation," +
-            "wind_speed_10m,weather_code";
-
-        const response = await fetch(url);
-
-        if (!response.ok) {
-            throw new Error("Weather service unavailable.");
-        }
-
-        const data = await response.json();
-        const weather = data.current;
-
-        document.getElementById("temperature").textContent =
-            weather.temperature_2m + " °C";
-
-        document.getElementById("condition").textContent =
-            getWeatherCondition(weather.weather_code);
-
-        document.getElementById("rain").textContent =
-            weather.precipitation + " mm";
-
-        document.getElementById("wind").textContent =
-            weather.wind_speed_10m + " km/h";
-
-        document.getElementById("weatherLocation").textContent =
-            "Destination Weather";
-
-    } catch (error) {
-
-        console.error("Weather error:", error);
-
-        document.getElementById("condition").textContent =
-            "Weather unavailable";
-    }
-}
-
-
-function getWeatherCondition(code) {
-
-    if (code === 0) return "Clear Sky";
-    if (code <= 3) return "Partly Cloudy";
-    if (code <= 48) return "Foggy";
-    if (code <= 67) return "Rain";
-    if (code <= 77) return "Snow";
-    if (code <= 82) return "Rain Showers";
-    if (code <= 86) return "Snow Showers";
-    if (code >= 95) return "Thunderstorm";
-
-    return "Unknown";
-}
-
-
-// ==========================================
-// VOICE NAVIGATION
-// ==========================================
-
-function startVoice() {
-
-    if (!("speechSynthesis" in window)) {
-        alert("Voice navigation is not supported in this browser.");
-        return;
-    }
-
-    if (!routeSteps.length) {
-        alert("Route instructions are not available.");
-        return;
-    }
-
-    window.speechSynthesis.cancel();
-
-    const language =
-        document.getElementById("voiceLanguage").value;
-
-    const textToSpeak = routeSteps.join(". ");
-
-    const speech = new SpeechSynthesisUtterance(textToSpeak);
-
-    speech.lang = language === "ta" ? "ta-IN" : "en-IN";
-    speech.rate = 0.9;
-
-    window.speechSynthesis.speak(speech);
-
-    document.getElementById("voiceStatus").textContent =
-        "🔊 Voice navigation started.";
-}
-
-
-function stopVoice() {
-
-    if ("speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-    }
-
-    document.getElementById("voiceStatus").textContent =
-        "Voice navigation stopped.";
-}
-
-
-// ==========================================
-// LIVE GPS TRACKING
-// ==========================================
-
+// 11. LIVE GPS TRACKING
 function trackMyLocation() {
-
     if (!navigator.geolocation) {
-        alert("GPS is not supported by this browser.");
+        setText("gpsStatus", "GPS is not supported.");
+        return;
+    }
+
+    if (!window.isSecureContext) {
+        setText("gpsStatus", "GPS requires HTTPS.");
         return;
     }
 
     if (watchId !== null) {
+        setText("gpsStatus", "GPS tracking is already active.");
         return;
     }
 
-    document.getElementById("gpsStatus").textContent =
-        "Getting your current location...";
+    gpsFirstFix = false;
+    lastGPSPosition = null;
+    lastRoutePosition = null;
+    lastRouteUpdate = 0;
+
+    setText("gpsStatus", "Waiting for GPS signal...");
 
     watchId = navigator.geolocation.watchPosition(
 
-        function (position) {
-
+        function(position) {
             const lat = position.coords.latitude;
-            const lon = position.coords.longitude;
+            const lng = position.coords.longitude;
+            const accuracy = position.coords.accuracy;
 
-            const currentCoords = {
-                lat: lat,
-                lon: lon
-            };
+            const currentPosition = L.latLng(lat, lng);
 
+            lastGPSPosition = currentPosition;
+
+            // CREATE BLUE GPS MARKER
             if (!gpsMarker) {
-
-                gpsMarker = L.circleMarker([lat, lon], {
-                    radius: 9,
+                gpsMarker = L.circleMarker(currentPosition, {
+                    radius: 10,
                     color: "#ffffff",
                     weight: 3,
-                    fillColor: "#2563eb",
+                    fillColor: "#087cff",
                     fillOpacity: 1
                 }).addTo(map);
 
-                gpsMarker.bindPopup("📍 Your Current Location");
+                gpsMarker.bindPopup("Your Live GPS Location");
 
             } else {
-
-                gpsMarker.setLatLng([lat, lon]);
+                // MOVE EXISTING BLUE MARKER
+                gpsMarker.setLatLng(currentPosition);
             }
 
+            // UPDATE ACCURACY CIRCLE
             if (!accuracyCircle) {
-
-                accuracyCircle = L.circle([lat, lon], {
-                    radius: position.coords.accuracy,
-                    color: "#2563eb",
-                    fillOpacity: 0.08
+                accuracyCircle = L.circle(currentPosition, {
+                    radius: accuracy,
+                    color: "#087cff",
+                    fillColor: "#087cff",
+                    fillOpacity: 0.10,
+                    weight: 1
                 }).addTo(map);
 
             } else {
-
-                accuracyCircle.setLatLng([lat, lon]);
-                accuracyCircle.setRadius(position.coords.accuracy);
+                accuracyCircle.setLatLng(currentPosition);
+                accuracyCircle.setRadius(accuracy);
             }
 
-            map.panTo([lat, lon]);
-
-            document.getElementById("gpsStatus").textContent =
-                "📍 Live GPS tracking active.";
-
-            if (currentDestination) {
-                updateLiveRoute(currentCoords);
+            // FOLLOW USER MOVEMENT
+            if (!gpsFirstFix) {
+                map.setView(currentPosition, 17);
+                gpsFirstFix = true;
+            } else {
+                map.panTo(currentPosition, {
+                    animate: true,
+                    duration: 0.5
+                });
             }
+
+            // DISPLAY LIVE COORDINATES
+            setText(
+                "gpsStatus",
+                "GPS ACTIVE | Lat: " + lat.toFixed(6) +
+                " | Lng: " + lng.toFixed(6) +
+                " | Accuracy: " + Math.round(accuracy) + " m"
+            );
+
+            // CHECK MOVEMENT FOR ROUTE UPDATE
+            checkRouteUpdate(currentPosition);
         },
 
-        function (error) {
-
-            let message = "Unable to get location.";
+        function(error) {
+            let message = "GPS error.";
 
             if (error.code === 1) {
-                message = "Location permission denied.";
+                message = "Location permission denied. Allow GPS permission.";
             } else if (error.code === 2) {
-                message = "Location unavailable.";
+                message = "GPS unavailable. Check phone Location.";
             } else if (error.code === 3) {
-                message = "Location request timed out.";
+                message = "GPS timed out. Try again.";
             }
 
-            document.getElementById("gpsStatus").textContent = message;
+            setText("gpsStatus", message);
 
-            stopTracking();
+            console.error("GPS error:", error);
+
+            // Do not clear watch automatically for a timeout.
+            if (error.code === 1 || error.code === 2) {
+                stopTracking();
+            }
         },
 
         {
             enableHighAccuracy: true,
-            maximumAge: 1000,
-            timeout: 15000
+            maximumAge: 0,
+            timeout: 30000
         }
     );
 }
 
+// 12. CHECK MOVEMENT AND UPDATE ROUTE
+function checkRouteUpdate(currentPosition) {
+    if (!destinationCoords || routeUpdateRunning) return;
 
-// ==========================================
-// UPDATE ROUTE FROM CURRENT GPS LOCATION
-// ==========================================
+    const current = {
+        lat: currentPosition.lat,
+        lng: currentPosition.lng
+    };
 
-async function updateLiveRoute(currentCoords) {
+    const now = Date.now();
 
-    if (!currentDestination) return;
-
-    if (lastRouteLocation) {
-
+    if (lastRoutePosition) {
         const moved = calculateDistance(
-            lastRouteLocation.lat,
-            lastRouteLocation.lon,
-            currentCoords.lat,
-            currentCoords.lon
+            lastRoutePosition,
+            current
         );
 
-        if (moved < 0.05) return;
+        // Wait until user moves 80 metres
+        if (moved < 0.08) return;
+
+        // At least 15 seconds between route requests
+        if (now - lastRouteUpdate < 15000) return;
     }
 
-    lastRouteLocation = currentCoords;
+    lastRoutePosition = current;
+    lastRouteUpdate = now;
+
+    updateLiveRoute(current);
+}
+
+// 13. LIVE ROUTE UPDATE
+async function updateLiveRoute(currentCoords) {
+    if (!destinationCoords || routeUpdateRunning) return;
+
+    routeUpdateRunning = true;
 
     try {
-
         const route = await calculateRoute(
-            {
-                lat: currentCoords.lat,
-                lon: currentCoords.lon
-            },
-            currentDestination
+            currentCoords,
+            destinationCoords
         );
 
         const points = route.geometry.coordinates.map(point => [
@@ -505,106 +407,67 @@ async function updateLiveRoute(currentCoords) {
         liveRouteLine = L.polyline(points, {
             color: "#16a34a",
             weight: 5,
-            opacity: 0.8,
+            opacity: 0.9,
             dashArray: "8, 8"
         }).addTo(map);
 
-    } catch (error) {
+        setText(
+            "gpsStatus",
+            "GPS ACTIVE | Live route updated."
+        );
 
+    } catch (error) {
         console.error("Live route error:", error);
+    } finally {
+        routeUpdateRunning = false;
     }
 }
 
-
-// ==========================================
-// STOP GPS TRACKING
-// ==========================================
-
+// 14. STOP GPS TRACKING
 function stopTracking() {
-
     if (watchId !== null) {
         navigator.geolocation.clearWatch(watchId);
         watchId = null;
     }
 
-    document.getElementById("gpsStatus").textContent =
-        "GPS tracking stopped.";
+    setText("gpsStatus", "GPS tracking stopped.");
 }
 
-
-// ==========================================
-// JOURNEY SIMULATION RESET
-// ==========================================
-
-function resetJourneyState() {
-
-    if (journeyTimer) {
-        clearInterval(journeyTimer);
-        journeyTimer = null;
-    }
-
-    journeyPoints = [];
-    journeyIndex = 0;
-
-    if (vehicleMarker) {
-        map.removeLayer(vehicleMarker);
-        vehicleMarker = null;
-    }
-}
-
-
-// ==========================================
-// START / RESUME JOURNEY
-// ==========================================
-
+// 15. JOURNEY SIMULATION
 function startJourney() {
-
-    if (!originalRouteLine) {
-        alert("Route is not ready yet!");
+    if (!journeyPoints.length) {
+        setText("journeyStatus", "Route is not ready yet.");
         return;
     }
 
     if (journeyTimer) return;
 
-    if (journeyPoints.length === 0) {
-        journeyPoints = originalRouteLine.getLatLngs();
-        journeyIndex = 0;
-    }
-
-    if (journeyPoints.length < 2) {
-        alert("Route points unavailable!");
-        return;
-    }
-
     if (journeyIndex >= journeyPoints.length - 1) {
         journeyIndex = 0;
     }
 
+    // ORANGE SIMULATION MARKER
     if (!vehicleMarker) {
-
         vehicleMarker = L.circleMarker(
             journeyPoints[journeyIndex],
             {
                 radius: 10,
                 color: "#ffffff",
                 weight: 3,
-                fillColor: "#2563eb",
+                fillColor: "#f97316",
                 fillOpacity: 1
             }
         ).addTo(map);
 
-        vehicleMarker.bindPopup("🚗 Your Vehicle");
+        vehicleMarker.bindPopup("Journey Simulation");
+
+    } else {
+        vehicleMarker.setLatLng(journeyPoints[journeyIndex]);
     }
 
-    vehicleMarker.setLatLng(journeyPoints[journeyIndex]);
+    setText("journeyStatus", "Journey simulation started.");
 
-    map.setView(journeyPoints[journeyIndex], 16);
-
-    document.getElementById("journeyStatus").textContent =
-        "🚗 Journey started / resumed!";
-
-    journeyTimer = setInterval(function () {
-
+    journeyTimer = setInterval(function() {
         if (journeyIndex < journeyPoints.length - 1) {
             journeyIndex++;
         }
@@ -615,77 +478,141 @@ function startJourney() {
         map.panTo(point);
 
         if (journeyIndex >= journeyPoints.length - 1) {
-
             clearInterval(journeyTimer);
             journeyTimer = null;
 
-            document.getElementById("journeyStatus").textContent =
-                "🏁 Destination reached!";
+            setText("journeyStatus", "Destination reached!");
         }
-
-    }, 200);
+    }, 500);
 }
 
-
-// ==========================================
-// PAUSE JOURNEY
-// ==========================================
-
+// 16. PAUSE JOURNEY
 function pauseJourney() {
-
     if (journeyTimer) {
         clearInterval(journeyTimer);
         journeyTimer = null;
     }
 
-    document.getElementById("journeyStatus").textContent =
-        "⏸ Journey paused.";
+    setText("journeyStatus", "Journey simulation paused.");
 }
 
-
-// ==========================================
-// RESTART JOURNEY
-// ==========================================
-
+// 17. RESTART JOURNEY
 function restartJourney() {
-
-    if (!originalRouteLine) {
-        alert("Route is not ready yet!");
-        return;
-    }
+    if (!journeyPoints.length) return;
 
     if (journeyTimer) {
         clearInterval(journeyTimer);
         journeyTimer = null;
     }
 
-    journeyPoints = originalRouteLine.getLatLngs();
     journeyIndex = 0;
 
     if (vehicleMarker) {
         vehicleMarker.setLatLng(journeyPoints[0]);
     }
 
-    document.getElementById("journeyStatus").textContent =
-        "↻ Journey restarted!";
+    setText("journeyStatus", "Journey restarted.");
 
     startJourney();
 }
 
+// 18. WEATHER INFORMATION
+async function getWeather(coords) {
+    try {
+        const url =
+            `https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}` +
+            `&longitude=${coords.lng}` +
+            "&current=temperature_2m,precipitation,wind_speed_10m,weather_code";
 
-// ==========================================
-// PAGE LOAD
-// ==========================================
+        const response = await fetch(url);
 
+        if (!response.ok) {
+            throw new Error("Weather service unavailable.");
+        }
+
+        const data = await response.json();
+        const weather = data.current;
+
+        setText("temperature", weather.temperature_2m + " °C");
+        setText("condition", getWeatherCondition(weather.weather_code));
+        setText("rain", weather.precipitation + " mm");
+        setText("wind", weather.wind_speed_10m + " km/h");
+        setText("weatherLocation", destination);
+
+    } catch (error) {
+        console.error("Weather error:", error);
+        setText("condition", "Weather unavailable");
+    }
+}
+
+// 19. WEATHER CONDITION
+function getWeatherCondition(code) {
+    if (code === 0) return "Clear Sky";
+    if (code <= 3) return "Partly Cloudy";
+    if (code <= 48) return "Foggy";
+    if (code <= 67) return "Rain";
+    if (code <= 77) return "Snow";
+    if (code <= 82) return "Rain Showers";
+    if (code <= 86) return "Snow Showers";
+    if (code >= 95) return "Thunderstorm";
+
+    return "Unknown";
+}
+
+// 20. VOICE NAVIGATION
+function startVoice() {
+    if (!("speechSynthesis" in window)) {
+        setText("voiceStatus", "Voice is not supported.");
+        return;
+    }
+
+    if (!routeSteps.length) {
+        setText("voiceStatus", "Route instructions not available.");
+        return;
+    }
+
+    const languageElement = document.getElementById("voiceLanguage");
+
+    const language = languageElement
+        ? languageElement.value
+        : "en-US";
+
+    window.speechSynthesis.cancel();
+
+    const speech = new SpeechSynthesisUtterance(
+        routeSteps.join(". ")
+    );
+
+    speech.lang = language;
+    speech.rate = 0.9;
+
+    speech.onend = function() {
+        setText("voiceStatus", "Voice instructions completed.");
+    };
+
+    speech.onerror = function() {
+        setText("voiceStatus", "Voice playback error.");
+    };
+
+    window.speechSynthesis.speak(speech);
+
+    setText("voiceStatus", "Voice navigation started.");
+}
+
+// 21. STOP VOICE
+function stopVoice() {
+    if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+    }
+
+    setText("voiceStatus", "Voice navigation stopped.");
+}
+
+// 22. START MAP
 showRoute();
 
-
-// ==========================================
-// PAGE CLOSE CLEANUP
-// ==========================================
-
-window.addEventListener("beforeunload", function () {
-
+// 23. CLEANUP
+window.addEventListener("beforeunload", function() {
     stopTracking();
     stopVoice();
 
